@@ -1,6 +1,6 @@
 import { ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, Upload, Users } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { read, utils, type WorkBook } from 'xlsx';
 import { getCurrentUser } from '../service/auth';
 import leadService, { type LeadApiItem, type LeadRequestPayload } from '../services/leads/leadService';
@@ -10,6 +10,8 @@ const LEAD_STATUSES = [
   'New',
   'Not Answer',
   'Wrong Number',
+  'Call Latter',
+  'Order Latter',
   'Conformed',
   'Not Interested',
 ] as const;
@@ -73,12 +75,16 @@ const statusBadgeClass = (status: LeadStatus) =>
     New: 'bg-blue-50 text-blue-700',
     'Not Answer': 'bg-amber-50 text-amber-700',
     'Wrong Number': 'bg-red-50 text-red-700',
+    'Call Latter': 'bg-yellow-50 text-yellow-700',
+    'Order Latter': 'bg-purple-50 text-purple-700',
     Conformed: 'bg-green-50 text-green-700',
     'Not Interested': 'bg-gray-100 text-gray-600',
   })[status];
 
 export const LeadsSetup = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedUserId = searchParams.get('userId');
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [users, setUsers] = useState<LeadUser[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -93,6 +99,8 @@ export const LeadsSetup = () => {
   const [notice, setNotice] = useState('');
 
   const canManageLeads = isManagerRole(currentUser?.role ?? '');
+  const selectedUser = users.find((user) => user.id === selectedUserId);
+  const showAssignmentSelection = canManageLeads && !selectedUserId;
 
   const pendingLeads = useMemo(
     () => leads.filter((lead) => !lead.assignedUserId && !draftAssignments[lead.id]),
@@ -102,9 +110,11 @@ export const LeadsSetup = () => {
   const visibleLeads = useMemo(
     () =>
       canManageLeads
-        ? leads.filter((lead) => !lead.assignedUserId && !draftAssignments[lead.id])
+        ? selectedUserId
+          ? leads.filter((lead) => lead.assignedUserId === selectedUserId)
+          : leads.filter((lead) => !lead.assignedUserId && !draftAssignments[lead.id])
         : leads.filter((lead) => lead.assignedUserId === currentUser?.id),
-    [canManageLeads, currentUser?.id, draftAssignments, leads],
+    [canManageLeads, currentUser?.id, draftAssignments, leads, selectedUserId],
   );
 
   const filteredVisibleLeads = useMemo(
@@ -114,6 +124,11 @@ export const LeadsSetup = () => {
         : visibleLeads.filter((lead) => lead.status === statusFilter),
     [statusFilter, visibleLeads],
   );
+
+  useEffect(() => {
+    setStatusFilter(selectedUserId ? 'All' : 'New');
+    setSelectedLeadIds(new Set());
+  }, [selectedUserId]);
 
   const mapApiLeadToLocal = useCallback((lead: LeadApiItem): Lead => ({
     id: String(lead.id ?? getLeadId()),
@@ -588,16 +603,18 @@ export const LeadsSetup = () => {
   if (loading) {
     return (
       <p className="py-12 text-center text-gray-600">
-        Loading phone_number2…
+        Loading Data…
       </p>
     );
   }
 
   // Total columns in the table: [checkbox] + # + 6 data columns
-  const totalColumns = canManageLeads ? 8 : 7;
+  const totalColumns = showAssignmentSelection ? 8 : 7;
 
   const emptyMessage = canManageLeads
-    ? 'No leads yet. Import a CSV or Excel file to get started.'
+    ? selectedUserId
+      ? `No leads assigned to ${selectedUser?.name ?? 'this user'}.`
+      : 'No leads yet. Import a CSV or Excel file to get started.'
     : statusFilter === 'All'
       ? 'No leads have been assigned to your account.'
       : `No leads found with status "${statusFilter}".`;
@@ -618,7 +635,7 @@ export const LeadsSetup = () => {
 
           <div className="min-w-0">
             <h1 className="text-2xl font-bold leading-tight text-[#0E626E] sm:text-[28px] sm:leading-[35px]">
-              phone_number2
+              Leads
             </h1>
 
             <p className="text-xs text-gray-600 mt-0.5">
@@ -661,9 +678,17 @@ export const LeadsSetup = () => {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {users.map((user) => (
-                    <div
+                    <button
+                      type="button"
                       key={user.id}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white/80 p-4"
+                      onClick={() => setSearchParams({ userId: user.id })}
+                      aria-label={`View leads assigned to ${user.name}`}
+                      aria-pressed={selectedUserId === user.id}
+                      className={`flex w-full items-center justify-between gap-3 rounded-lg border bg-white/80 p-4 text-left transition hover:border-[#0B818D] focus:outline-none focus:ring-2 focus:ring-[#0B818D]/30 ${
+                        selectedUserId === user.id
+                          ? 'border-[#0B818D] ring-2 ring-[#0B818D]/20'
+                          : 'border-gray-200'
+                      }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <Users
@@ -679,11 +704,25 @@ export const LeadsSetup = () => {
                       <span className="rounded-full bg-[#0B818D]/10 px-3 py-1 text-sm font-bold text-[#0B818D]">
                         {user.leadCount ?? countForUser(user.id)}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
             </section>
+            {selectedUser && (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#0B818D]/20 bg-white/70 px-4 py-3">
+                <p className="text-sm text-gray-700">
+                  Showing leads assigned to <span className="font-semibold">{selectedUser.name}</span>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSearchParams({})}
+                  className="text-sm font-semibold text-[#0B818D] hover:underline"
+                >
+                  Back to lead overview
+                </button>
+              </div>
+            )}
 
             {/* Import leads */}
             <section className="rounded-xl border border-white/70 bg-white/70 p-4 sm:p-5 shadow-sm mb-6">
@@ -794,7 +833,9 @@ export const LeadsSetup = () => {
         {/* Leads: cards on mobile, table on desktop */}
         <section className="overflow-hidden rounded-xl border border-white/70 bg-white/70 shadow-sm">
           <div className="flex flex-col gap-3 border-b border-gray-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <h2 className="font-semibold text-gray-800">Leads</h2>
+            <h2 className="font-semibold text-gray-800">
+              {selectedUser ? `Leads for ${selectedUser.name}` : 'Leads'}
+            </h2>
 
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm text-gray-600">
@@ -824,7 +865,7 @@ export const LeadsSetup = () => {
 
           {/* ===== MOBILE: cards ===== */}
           <div className="md:hidden">
-            {canManageLeads && filteredVisibleLeads.length > 0 && (
+            {showAssignmentSelection && filteredVisibleLeads.length > 0 && (
               <label className="flex items-center gap-3 border-b border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-gray-700">
                 <input
                   type="checkbox"
@@ -849,7 +890,7 @@ export const LeadsSetup = () => {
                     className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
                   >
                     <div className="flex items-start gap-3">
-                      {canManageLeads && (
+                      {showAssignmentSelection && (
                         <input
                           type="checkbox"
                           checked={selectedLeadIds.has(lead.id)}
@@ -965,7 +1006,7 @@ export const LeadsSetup = () => {
             <table className="min-w-[1000px] w-full text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
                 <tr>
-                  {canManageLeads && (
+                  {showAssignmentSelection && (
                     <th scope="col" className="w-12 px-4 py-3">
                       <input
                         type="checkbox"
@@ -1002,7 +1043,7 @@ export const LeadsSetup = () => {
                 {filteredVisibleLeads.length > 0 ? (
                   filteredVisibleLeads.map((lead, index) => (
                     <tr key={lead.id} className="hover:bg-white/70">
-                      {canManageLeads && (
+                      {showAssignmentSelection && (
                         <td className="px-4 py-3">
                           <input
                             type="checkbox"
