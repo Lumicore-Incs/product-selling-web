@@ -13,7 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { toast, ToastContainer } from 'react-toastify';import { ConfirmDialog } from '../components/ConfirmDialog';
+import { toast, ToastContainer } from 'react-toastify';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { InputField } from '../components/InputField';
 import { userService, type User as ServiceUser } from '../services/users/userService';
 import { productApi } from '../services/api';
@@ -234,8 +235,6 @@ export const Users = () => {
   const [products, setProducts] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [editShortName, setEditShortName] = useState('');
-  const [editPrice, setEditPrice] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
@@ -305,9 +304,6 @@ export const Users = () => {
   // Handle user editing
   const handleEdit = (user: User) => {
     setEditingUser({ ...user });
-    const matchingProduct = products.find(p => p.serialPrefix === user.serialPrefix);
-    setEditShortName(matchingProduct?.shortName || '');
-    setEditPrice(matchingProduct?.price ? matchingProduct.price.toString() : '');
   };
 
   // Show toast notification
@@ -323,6 +319,7 @@ export const Users = () => {
     });
   };
 
+  // Save edited user (only the user API is called)
   const handleSaveEdit = async () => {
     if (editingUser) {
       try {
@@ -336,31 +333,6 @@ export const Users = () => {
           password: null as any, // Don't update password when editing user
         });
 
-        // Update or create product if serial prefix is provided
-        if (editingUser.serialPrefix) {
-          const matchingProduct = products.find(p => p.serialPrefix === editingUser.serialPrefix);
-          if (matchingProduct) {
-            const updatedProduct = await productApi.updateProduct(matchingProduct.productId, {
-              name: matchingProduct.name || editingUser.name || 'Product',
-              shortName: editShortName,
-              price: parseFloat(editPrice) || 0,
-              serialPrefix: editingUser.serialPrefix,
-              status: matchingProduct.status || 'active',
-            });
-            setProducts(prev => prev.map(p => p.productId === updatedProduct.productId ? updatedProduct : p));
-          } else {
-            // Create a new product since it does not exist
-            const newProduct = await productApi.createProduct({
-              name: editingUser.name || 'Product',
-              shortName: editShortName,
-              price: parseFloat(editPrice) || 0,
-              serialPrefix: editingUser.serialPrefix,
-              status: 'active',
-            });
-            setProducts(prev => [...prev, newProduct]);
-          }
-        }
-
         setUsers(
           users.map((user) =>
             user.id === updatedUser.id
@@ -371,12 +343,10 @@ export const Users = () => {
           )
         );
         setEditingUser(null);
-        setEditShortName('');
-        setEditPrice('');
-        showToast('User and Product details updated successfully!', 'success');
+        showToast('User updated successfully!', 'success');
       } catch (error) {
-        console.error('Failed to update user/product:', error);
-        showToast('Failed to update. Please try again.', 'error');
+        console.error('Failed to update user:', error);
+        showToast('Failed to update user. Please try again.', 'error');
       }
     }
   };
@@ -414,8 +384,6 @@ export const Users = () => {
   // Handle cancel edit
   const handleCancelEdit = () => {
     setEditingUser(null);
-    setEditShortName('');
-    setEditPrice('');
   };
 
   // Handle add new user
@@ -450,7 +418,7 @@ export const Users = () => {
     }
   };
 
-  // Fetch users and products on mount
+  // Fetch users and products on mount (products are only used to display Short Name)
   useEffect(() => {
     userService.getAllUsers()
       .then((usersData) => setUsers(usersData))
@@ -581,8 +549,8 @@ export const Users = () => {
                     <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Id</th>
                     <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Name</th>
                     <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Short Name</th>
-                    <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Serial Prefix</th>
-                    <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Price</th>
+                    <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Email</th>
+                    <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Role</th>
                     <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">Status</th>
                     <th className="px-6 text-[16px] font-medium text-[#414141] font-['Inter'] text-center">Actions</th>
                   </tr>
@@ -592,8 +560,7 @@ export const Users = () => {
                     paginatedUsers.map((user, index) => {
                       const matchingProduct = products.find(p => p.serialPrefix === user.serialPrefix);
                       const shortName = matchingProduct?.shortName || user.serialPrefix || '-';
-                      const priceVal = matchingProduct?.price ? `LKR ${Number(matchingProduct.price).toFixed(2)}` : '-';
-                      
+
                       return (
                         <tr 
                           key={user.id} 
@@ -609,24 +576,20 @@ export const Users = () => {
                             )}
                           </td>
                           <td className="px-6">
-                            {editingUser?.id === user.id ? (
-                              <input type="text" value={editShortName} onChange={(e) => setEditShortName(e.target.value)} className="w-full px-2 py-1 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-[16px] font-medium text-[#414141] font-['Inter']" />
-                            ) : (
-                              <span className="text-[16px] font-medium text-[#414141] font-['Inter']">{shortName}</span>
-                            )}
+                            <span className="text-[16px] font-medium text-[#414141] font-['Inter']">{shortName}</span>
                           </td>
                           <td className="px-6 text-[16px] font-medium text-[#414141] font-['Inter']">
                             {editingUser?.id === user.id ? (
-                              <input type="text" value={editingUser.serialPrefix || ''} onChange={(e) => setEditingUser({ ...editingUser, serialPrefix: e.target.value })} className="w-full px-2 py-1 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-[16px] font-medium text-[#414141] font-['Inter']" />
+                              <input type="email" value={editingUser.email || ''} onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })} className="w-full px-2 py-1 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-[16px] font-medium text-[#414141] font-['Inter']" />
                             ) : (
-                              user.serialPrefix || '-'
+                              user.email || '-'
                             )}
                           </td>
                           <td className="px-6">
                             {editingUser?.id === user.id ? (
-                              <input type="text" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} className="w-full px-2 py-1 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-[16px] font-medium text-[#414141] font-['Inter']" />
+                              <select value={editingUser.role} onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })} className="w-full px-2 py-1 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-[16px] font-medium text-[#414141] font-['Inter']"><option value="USER">USER</option><option value="SUPER USER">SUPER USER</option><option value="ADMIN">ADMIN</option></select>
                             ) : (
-                              <span className="text-[16px] font-medium text-[#414141] font-['Inter']">{priceVal}</span>
+                              <span className="text-[16px] font-medium text-[#414141] font-['Inter']">{user.role || '-'}</span>
                             )}
                           </td>
                           <td className="px-6">
@@ -697,8 +660,7 @@ export const Users = () => {
             const isEditing = editingUser?.id === user.id;
             const matchingProduct = products.find(p => p.serialPrefix === user.serialPrefix);
             const shortName = matchingProduct?.shortName || user.serialPrefix || '-';
-            const priceVal = matchingProduct?.price ? `LKR ${Number(matchingProduct.price).toFixed(2)}` : '-';
-            
+
             return (
               <div key={user.id} className="rounded-[18px] p-4 border border-gray-100 shadow-sm bg-white">
                 <div className="flex items-start justify-between mb-3">
@@ -716,9 +678,9 @@ export const Users = () => {
                 </div>
                 <div className="space-y-2 mb-3">
                   {[
-                    { label: 'Short Name', val: shortName, icon: <Package className="w-4 h-4 text-[#0B818D] flex-shrink-0" />, edit: isEditing ? <input type="text" className="flex-1 w-full min-w-0 px-2 py-0.5 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-sm" value={editShortName} onChange={(e) => setEditShortName(e.target.value)} /> : null },
-                    { label: 'Serial Prefix', val: user.serialPrefix || '—', icon: <Package className="w-4 h-4 text-[#0B818D] flex-shrink-0" />, edit: isEditing ? <input type="text" className="flex-1 w-full min-w-0 px-2 py-0.5 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-sm" value={editingUser!.serialPrefix || ''} onChange={(e) => setEditingUser({ ...editingUser!, serialPrefix: e.target.value })} /> : null },
-                    { label: 'Price', val: priceVal, icon: <Package className="w-4 h-4 text-[#0B818D] flex-shrink-0" />, edit: isEditing ? <input type="text" className="flex-1 w-full min-w-0 px-2 py-0.5 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-sm" value={editPrice} onChange={(e) => setEditPrice(e.target.value)} /> : null },
+                    { label: 'Short Name', val: shortName, icon: <Package className="w-4 h-4 text-[#0B818D] flex-shrink-0" />, edit: null },
+                    { label: 'Email', val: user.email || '—', icon: <Package className="w-4 h-4 text-[#0B818D] flex-shrink-0" />, edit: isEditing ? <input type="email" className="flex-1 w-full min-w-0 px-2 py-0.5 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-sm" value={editingUser!.email || ''} onChange={(e) => setEditingUser({ ...editingUser!, email: e.target.value })} /> : null },
+                    { label: 'Role', val: user.role || '—', icon: <Shield className="w-4 h-4 text-[#0B818D] flex-shrink-0" />, edit: isEditing ? <select className="flex-1 w-full min-w-0 px-2 py-0.5 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-sm" value={editingUser!.role} onChange={(e) => setEditingUser({ ...editingUser!, role: e.target.value })}><option value="USER">USER</option><option value="SUPER USER">SUPER USER</option><option value="ADMIN">ADMIN</option></select> : null },
                   ].map(({ label, val, icon, edit }) => (
                     <div key={label} className="flex items-center gap-2 pb-1 border-b border-gray-50">
                       {icon}
@@ -726,14 +688,8 @@ export const Users = () => {
                       {edit || <span style={{ fontFamily: 'Plus Jakarta Sans, sans-serif', fontSize: '13px', color: '#414141' }}>{val}</span>}
                     </div>
                   ))}
-                  {isEditing && (
-                    <div className="flex items-center gap-2 pb-1 border-b border-gray-50">
-                      <Shield className="w-4 h-4 text-[#0B818D]" />
-                      <span style={{ fontFamily: 'Plus Jakarta Sans, sans-serif', fontSize: '11px', color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.05em', minWidth: 100 }}>Role</span>
-                      <select className="flex-1 px-2 py-0.5 border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-[#0B818D] text-sm" value={editingUser!.role} onChange={(e) => setEditingUser({ ...editingUser!, role: e.target.value })}><option value="USER">USER</option><option value="SUPER USER">SUPER USER</option></select>
-                    </div>
-                  )}
                 </div>
+
                 <div className="flex gap-4 pt-2 border-t border-gray-100 justify-end">
                   {isEditing
                     ? <>
