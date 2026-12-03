@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { AlertSnackbar } from '../components/AlertSnackbar';
-import { parseTrackingExcel, TrackingRow } from '../utils/excelUtils';
+import { parseTrackingExcel, TrackingExcelVersion, TrackingRow } from '../utils/excelUtils';
 import { uploadTracking } from '../services/orders/orderService';
 
 // Responsive breakpoint for mobile (Tailwind: md = 768px)
@@ -21,6 +21,7 @@ function useIsMobile() {
 
 export const TrackingId: React.FC = () => {
   const [rows, setRows] = useState<TrackingRow[]>([]);
+  const [excelVersion, setExcelVersion] = useState<TrackingExcelVersion>('01');
   const [isLoading, setIsLoading] = useState(false);
   const [alert, setAlert] = useState<{ open: boolean; message: string; type: 'success' | 'error' }>({ open: false, message: '', type: 'error' });
   const isMobile = useIsMobile();
@@ -41,7 +42,7 @@ export const TrackingId: React.FC = () => {
     }
     setIsLoading(true);
     try {
-      const data = await parseTrackingExcel(file);
+      const data = await parseTrackingExcel(file, excelVersion);
       setRows(data);
       setAlert({ open: true, message: 'Excel uploaded successfully!', type: 'success' });
     } catch (err) {
@@ -56,6 +57,11 @@ export const TrackingId: React.FC = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  const handleVersionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setExcelVersion(e.target.value as TrackingExcelVersion);
+    handleClear();
   };
 
   const handleSubmit = async () => {
@@ -94,6 +100,16 @@ export const TrackingId: React.FC = () => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4 sm:mb-6">
         <h1 className="text-xl sm:text-2xl font-bold text-gray-800">Tracking ID</h1>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <select
+            aria-label="Excel version"
+            className="flex-1 sm:flex-none px-3 py-2 border border-gray-300 rounded-xl bg-white text-sm sm:text-base"
+            value={excelVersion}
+            onChange={handleVersionChange}
+            disabled={isLoading}
+          >
+            <option value="01">Version 01</option>
+            <option value="02">Version 02</option>
+          </select>
           <label className="inline-block flex-1 sm:flex-none">
             <input
               type="file"

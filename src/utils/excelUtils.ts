@@ -10,7 +10,9 @@ export interface TrackingRow {
   status: string;
 }
 
-export function parseTrackingExcel(file: File): Promise<TrackingRow[]> {
+export type TrackingExcelVersion = '01' | '02';
+
+export function parseTrackingExcel(file: File, version: TrackingExcelVersion = '01'): Promise<TrackingRow[]> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -19,14 +21,33 @@ export function parseTrackingExcel(file: File): Promise<TrackingRow[]> {
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
       const json: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+      const headers = version === '02'
+        ? {
+            orderDate: 'ORDER DATE',
+            waybillId: 'WAYBILL ID',
+            orderId: 'ORDER ID',
+            customerName: 'CUSTOMER NAME',
+            deliveryAddress: 'DELIVERY ADDRESS',
+            phoneNumber: 'PHONE NUMBER',
+            status: 'STATUS',
+          }
+        : {
+            orderDate: 'Order Date',
+            waybillId: 'Waybill Id',
+            orderId: 'Order ID',
+            customerName: 'Customer Name',
+            deliveryAddress: 'Delivery Address',
+            phoneNumber: 'Phone Number',
+            status: 'Status',
+          };
       const mapped: TrackingRow[] = json.map(row => ({
-        orderDate: row['Order Date'] || '',
-        waybillId: row['Waybill Id'] || '',
-        orderId: row['Order ID'] || '',
-        customerName: row['Customer Name'] || '',
-        deliveryAddress: row['Delivery Address'] || '',
-        phoneNumber: row['Phone Number'] || '',
-        status: row['Status'] || '',
+        orderDate: row[headers.orderDate] || '',
+        waybillId: row[headers.waybillId] || '',
+        orderId: row[headers.orderId] || '',
+        customerName: row[headers.customerName] || '',
+        deliveryAddress: row[headers.deliveryAddress] || '',
+        phoneNumber: row[headers.phoneNumber] || '',
+        status: row[headers.status] || '',
       }));
       resolve(mapped);
     };
